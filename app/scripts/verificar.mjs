@@ -122,6 +122,53 @@ try {
     throw new Error('desfazer');
   }).catch((e) => { if (e.message !== 'desfazer') throw e; });
 
+  // "Mudar tipo": visão de líder escolhida por master autorizado, sempre só leitura
+  const [autorizado] = await adm`select id from usuario where pode_trocar_visao order by id limit 1`;
+  const [semPermissao] = await adm`select u.id from usuario u join usuario_perfil p on p.usuario_id = u.id
+    where p.perfil = 'master' and not u.pode_trocar_visao limit 1`;
+  const comoVisao = (usuario, ge, fn) => app.begin('read only', async (tx) => {
+    await tx`select set_config('app.visao_usuario_id', ${usuario}, true), set_config('app.visao_grupo_edicao_id', ${ge}, true)`;
+    return fn(tx);
+  });
+  const vis = await comoVisao(autorizado.id, aberto.grupo_edicao_id,
+    (tx) => tx`select count(*)::int n, count(distinct grupo_edicao_id)::int g from inscricao`);
+  ok(vis[0].n === aberto.n && vis[0].g === 1, 'mudar tipo: master autorizado vê como líder só a célula escolhida');
+  ok((await comoVisao(semPermissao.id, aberto.grupo_edicao_id, (tx) => tx`select count(*)::int n from inscricao`))[0].n === 0,
+    'mudar tipo: master sem autorização não vê nada como líder');
+  ok((await comoVisao(equipe.id, aberto.grupo_edicao_id, (tx) => tx`select count(*)::int n from inscricao`))[0].n === 0,
+    'mudar tipo: conta de equipe não usa a visão de líder');
+  barrou = false;
+  try { await comoVisao(autorizado.id, aberto.grupo_edicao_id, (tx) => tx`update inscricao set tamanho_camiseta = 'M' where grupo_edicao_id = ${aberto.grupo_edicao_id}`); }
+  catch (e) { barrou = e.code === '25006'; }
+  ok(barrou, 'mudar tipo: a visão não grava nada');
+  await adm.begin(async (tx) => {
+    await tx`insert into sessao (usuario_id, token_hash, expira_em) values (${autorizado.id}, 'teste-visao-ok', now() + interval '1 hour'),
+                                                                            (${semPermissao.id}, 'teste-visao-nao', now() + interval '1 hour')`;
+    const [a] = await tx`select auth_visao_definir('teste-visao-ok', 'lider', ${aberto.grupo_edicao_id}) as ok`;
+    const [b] = await tx`select auth_visao_definir('teste-visao-nao', 'lider', ${aberto.grupo_edicao_id}) as ok`;
+    const [c] = await tx`select auth_visao_definir('teste-visao-ok', 'admin', null) as ok`;
+    const [s] = await tx`select visao, visao_grupo_edicao_id from auth_sessao_ler('teste-visao-ok')`;
+    const [{ n }] = await tx`select count(*)::int n from log_acesso where acao = 'trocar_visao' and usuario_id = ${autorizado.id}`;
+    ok(a.ok && !b.ok && !c.ok, 'mudar tipo: só o master autorizado troca, e só para perfis válidos');
+    ok(s.visao === 'lider' && String(s.visao_grupo_edicao_id) === String(aberto.grupo_edicao_id) && n === 1,
+      'mudar tipo: a escolha fica na sessão e a troca é registrada');
+    throw new Error('desfazer');
+  }).catch((e) => { if (e.message !== 'desfazer') throw e; });
+
+  // Passe de entrada da demonstração: vale uma vez só
+  await adm.begin(async (tx) => {
+    const [{ login }] = await tx`select login from usuario where id = ${autorizado.id}`;
+    const [a] = await tx`select auth_ponte_entrar(${login}, 'nonce-teste', 'teste-ponte-1', now() + interval '1 hour') as perfil`;
+    const [b] = await tx`select auth_ponte_entrar(${login}, 'nonce-teste', 'teste-ponte-2', now() + interval '1 hour') as perfil`;
+    const [c] = await tx`select auth_ponte_entrar('ninguem@teste.local', 'nonce-outro', 'teste-ponte-3', now() + interval '1 hour') as perfil`;
+    ok(a.perfil === 'master' && b.perfil === null && c.perfil === null, 'demonstração: passe de entrada só vale uma vez e para conta existente');
+    throw new Error('desfazer');
+  }).catch((e) => { if (e.message !== 'desfazer') throw e; });
+  ok((await app`select auth_usuario_demo(${autorizado.id}) as d`)[0].d === false, 'demonstração: contas são normais por padrão');
+  barrou = false;
+  try { await app`select * from ponte_uso`; } catch (e) { barrou = /permission|permissão/i.test(e.message); }
+  ok(barrou, 'aplicação não lê os passes usados diretamente');
+
   const sug = await como({ acesso: links[0].id }, (tx) => tx`select * from lider_sugestoes()`);
   console.log('  info  sugestões da 1ª célula:', sug.length);
   await adm.end(); await app.end();

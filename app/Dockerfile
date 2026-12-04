@@ -19,7 +19,7 @@ COPY --from=build --chown=node:node /app/.next/static ./.next/static
 COPY --from=build --chown=node:node /app/public ./public
 # Migrações e ferramentas de administração (rodam com o mesmo node da imagem)
 COPY --from=build --chown=node:node /app/db/migrations ./db/migrations
-COPY --from=build --chown=node:node /app/scripts/migrar.mjs /app/scripts/criar-master.mjs ./scripts/
+COPY --from=build --chown=node:node /app/scripts/migrar.mjs /app/scripts/criar-master.mjs /app/scripts/conta.mjs /app/scripts/semear.mjs ./scripts/
 COPY --from=build --chown=node:node /app/node_modules/postgres ./node_modules/postgres
 COPY --from=build --chown=node:node /app/node_modules/@node-rs ./node_modules/@node-rs
 USER node

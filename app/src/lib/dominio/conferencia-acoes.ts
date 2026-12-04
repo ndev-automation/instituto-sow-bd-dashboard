@@ -1,7 +1,7 @@
 "use server";
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
-import { comAcesso, type Tx } from "@/lib/db";
+import { SO_VISUALIZACAO, comAcesso, type Tx } from "@/lib/db";
 import { exigirUm, identidade } from "@/lib/auth/sessao";
 
 export type RetornoConf = { erro?: string; ok?: string } | undefined;
@@ -13,6 +13,7 @@ function traduzir(e: unknown): string | null {
   const c = (e as { code?: string }).code;
   if (c === "23514") return (e as Error).message;
   if (c === "42501") return "Você não tem permissão para esta ação.";
+  if (c === "25006") return SO_VISUALIZACAO;
   return null;
 }
 

@@ -2,7 +2,7 @@
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { z } from "zod";
-import { comAcesso } from "@/lib/db";
+import { SO_VISUALIZACAO, comAcesso } from "@/lib/db";
 import { exigir, identidade } from "@/lib/auth/sessao";
 import { minhaCelula } from "./lider";
 
@@ -30,6 +30,7 @@ const Crianca = z.object({
 /** Erros do banco que a líder precisa entender; o resto sobe como erro inesperado. */
 function traduzir(e: unknown): string | null {
   const c = (e as { code?: string }).code;
+  if (c === "25006") return SO_VISUALIZACAO;
   if (c === "42501") return "O prazo terminou ou a célula já foi enviada. Fale com a equipe do Instituto SOW.";
   if (c === "23505") return "Esta criança já está inscrita nesta edição.";
   if (c === "23514") return (e as Error).message;

@@ -5,15 +5,36 @@
 #   sow-sistema status        mostra os containers e o teste de saúde
 #   sow-sistema logs          últimas linhas do log da aplicação
 #   sow-sistema dump ARQUIVO  cópia do banco (usada pelo backup diário)
+#   sow-sistema conta trocar-visao|conta-demo LOGIN [--desligar]   ajustes de conta (ver scripts/conta.mjs)
+#
+# O mesmo script, chamado como "sow-demo" (link simbólico), cuida do ambiente de demonstração:
+# banco próprio só com dados fictícios, mesma imagem do sistema principal.
+#   sow-demo implantar        (re)inicia a demonstração com a imagem atual
+#   sow-demo semear           cria os dados fictícios (só em banco vazio)
+#   sow-demo preparar LOGIN "NOME"   cria a conta master da demonstração (entra só pelo sistema principal)
 set -euo pipefail
 
-BASE=/opt/sow-sistema
-ENV_FILE=$BASE/.env
 REDE=dokploy-network
-DB=sow-sistema-db
-APP=sow-sistema
+# Segredo do passe de entrada principal -> demonstração (o mesmo nos dois ambientes; só o root lê).
+PONTE_FILE=/opt/sow-ponte.env
+URL_PRINCIPAL="https://sistema.institutosow.com.br"
+URL_DEMO="https://demo.sistema.institutosow.com.br"
+
+if [ "$(basename "$0")" = "sow-demo" ]; then
+  DEMO=1
+  BASE=/opt/sow-demo
+  DB=sow-demo-db
+  APP=sow-demo
+else
+  DEMO=0
+  BASE=/opt/sow-sistema
+  DB=sow-sistema-db
+  APP=sow-sistema
+fi
+ENV_FILE=$BASE/.env
 
 preparar_segredos() {
+  mkdir -p "$BASE"
   if [ ! -f "$ENV_FILE" ]; then
     umask 077
     {
@@ -22,8 +43,13 @@ preparar_segredos() {
     } > "$ENV_FILE"
     echo "Senhas do banco geradas em $ENV_FILE (só o root lê)."
   fi
+  if [ ! -f "$PONTE_FILE" ]; then
+    ( umask 077; echo "SOW_PONTE_SEGREDO=$(openssl rand -hex 32)" > "$PONTE_FILE" )
+  fi
   # shellcheck disable=SC1090
   source "$ENV_FILE"
+  # shellcheck disable=SC1090
+  source "$PONTE_FILE"
   URL_ADMIN="postgres://postgres:${POSTGRES_PASSWORD}@${DB}:5432/sow"
   URL_APP="postgres://sow_app:${SOW_APP_SENHA}@${DB}:5432/sow"
 }
@@ -50,26 +76,57 @@ case "${1:-}" in
   implantar)
     preparar_segredos
     subir_banco
-    TAG=$(date +%Y%m%d%H%M)
-    docker build -q -t "sow-sistema:$TAG" -t sow-sistema:atual "$BASE/app" >/dev/null
-    echo "Imagem sow-sistema:$TAG construída."
+    if [ "$DEMO" = 0 ]; then
+      TAG=$(date +%Y%m%d%H%M)
+      docker build -q -t "sow-sistema:$TAG" -t sow-sistema:atual "$BASE/app" >/dev/null
+      echo "Imagem sow-sistema:$TAG construída."
+    fi
     docker run --rm --network "$REDE" -e DATABASE_URL_ADMIN="$URL_ADMIN" -e SOW_APP_SENHA="$SOW_APP_SENHA" \
       sow-sistema:atual node scripts/migrar.mjs
     docker rm -f "$APP" >/dev/null 2>&1 || true
+    # Segredos vão por arquivo de ambiente (não aparecem em "docker inspect" de quem lista processos).
+    AMB=$(mktemp); chmod 600 "$AMB"
+    {
+      echo "DATABASE_URL=$URL_APP"
+      echo "SOW_PONTE_SEGREDO=$SOW_PONTE_SEGREDO"
+      if [ "$DEMO" = 1 ]; then
+        echo "APP_URL=$URL_DEMO"; echo "SOW_DEMO=1"; echo "SOW_PRINCIPAL_URL=$URL_PRINCIPAL"
+      else
+        echo "APP_URL=$URL_PRINCIPAL"; echo "SOW_DEMO_URL=$URL_DEMO"
+      fi
+    } > "$AMB"
     docker run -d --name "$APP" --restart unless-stopped --network "$REDE" \
-      --log-opt max-size=10m --log-opt max-file=3 \
-      -e DATABASE_URL="$URL_APP" -e APP_URL="https://sistema.institutosow.com.br" sow-sistema:atual >/dev/null
-    echo "Sistema iniciado."
-    # Mantém só as 3 imagens mais recentes (cada uma ocupa ~280 MB).
-    docker images sow-sistema --format '{{.Tag}}' | grep -E '^[0-9]{12}$' | sort -r | tail -n +4 \
-      | xargs -r -I{} docker rmi "sow-sistema:{}" >/dev/null 2>&1 || true
+      --log-opt max-size=10m --log-opt max-file=3 --env-file "$AMB" sow-sistema:atual >/dev/null
+    rm -f "$AMB"
+    echo "Sistema iniciado ($APP)."
+    if [ "$DEMO" = 0 ]; then
+      # Mantém só as 3 imagens mais recentes (cada uma ocupa ~280 MB).
+      docker images sow-sistema --format '{{.Tag}}' | grep -E '^[0-9]{12}$' | sort -r | tail -n +4         | xargs -r -I{} docker rmi "sow-sistema:{}" >/dev/null 2>&1 || true
+    fi
+    ;;
+  semear)
+    [ "$DEMO" = 1 ] || { echo "Dados fictícios só no ambiente de demonstração (sow-demo semear)." >&2; exit 1; }
+    preparar_segredos
+    docker run --rm --network "$REDE" -e DATABASE_URL_ADMIN="$URL_ADMIN" -e SOW_URL_BASE="$URL_DEMO" \
+      sow-sistema:atual node scripts/semear.mjs
+    ;;
+  preparar)
+    [ "$DEMO" = 1 ] || { echo "Use sow-demo preparar." >&2; exit 1; }
+    preparar_segredos
+    docker run --rm --network "$REDE" -e DATABASE_URL_ADMIN="$URL_ADMIN" \
+      sow-sistema:atual node scripts/conta.mjs preparar-demo "${2:-}" "${3:-}"
+    ;;
+  conta)
+    preparar_segredos
+    docker run --rm --network "$REDE" -e DATABASE_URL_ADMIN="$URL_ADMIN" \
+      sow-sistema:atual node scripts/conta.mjs "${2:-}" "${3:-}" "${4:-}"
     ;;
   criar-master)
     preparar_segredos
     docker run --rm -it --network "$REDE" -e DATABASE_URL_ADMIN="$URL_ADMIN" sow-sistema:atual node scripts/criar-master.mjs
     ;;
   status)
-    docker ps --filter "name=sow-sistema" --format '{{.Names}}  {{.Status}}'
+    docker ps --filter "name=$APP" --format '{{.Names}}  {{.Status}}'
     ;;
   logs)
     docker logs --tail "${2:-80}" "$APP"
@@ -79,6 +136,6 @@ case "${1:-}" in
     docker exec "$DB" pg_dump -U postgres -d sow --no-owner | gzip > "$2"
     ;;
   *)
-    echo "uso: sow-sistema [implantar|criar-master|status|logs|dump ARQUIVO]"; exit 1
+    echo "uso: $(basename "$0") [implantar|criar-master|status|logs|dump ARQUIVO|conta ...|semear|preparar LOGIN NOME]"; exit 1
     ;;
 esac

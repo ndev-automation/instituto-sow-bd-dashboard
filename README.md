@@ -35,6 +35,15 @@ Navegador ──HTTPS──> Traefik (VPS, Dokploy)
 
 Fluxo da inscrição: **rascunho** (líder cadastra) → **enviada** (célula enviada) → conferência da equipe → **aprovada**.
 
+**Mudar tipo.** Um master autorizado no banco (`usuario.pode_trocar_visao`) vê o sistema como equipe, líder (de uma
+célula escolhida) ou voluntário. Essas visões são transações somente leitura, o banco confere a autorização antes de
+mostrar qualquer célula e cada troca fica registrada em `log_acesso`.
+
+**Ambiente de demonstração.** Uma segunda instância, com banco próprio e apenas dados fictícios. Contas marcadas com
+`usuario.ambiente_demo` entram pelo login normal e, depois da senha e do segundo fator, são enviadas para a
+demonstração com um passe cifrado (AES-256-GCM), válido por 60 segundos e de uso único. Essas contas nunca abrem
+sessão no banco real.
+
 ## Estrutura
 
 ```

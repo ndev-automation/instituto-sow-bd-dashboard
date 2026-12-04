@@ -7,6 +7,15 @@ import { sql } from "@/lib/db";
 import { COOKIE, gravarCookie, hashToken, novoToken } from "./sessao";
 import { PAINEL, type Perfil } from "./perfis";
 import { COOKIE_2FA, totp } from "./totp";
+import { urlPonte } from "./ponte";
+
+const SEM_DEMO = "O ambiente de demonstração desta conta está fora do ar. Fale com o responsável pelo sistema.";
+
+/** Conta marcada para a demonstração: devolve o endereço de entrada lá (ou null se a conta for normal). */
+async function destinoDemo(usuarioId: string, login: string): Promise<{ url: string | null } | null> {
+  const [d] = await sql`select auth_usuario_demo(${usuarioId}) as demo`;
+  return d?.demo ? { url: urlPonte(login) } : null;
+}
 
 export type Retorno = { erro?: string } | undefined;
 
@@ -33,6 +42,8 @@ const obterHashFalso = () => (hashFalso ??= hash("conta-inexistente-" + Math.ran
 const Entrar = z.object({ login: z.string().trim().min(3).max(120), senha: z.string().min(1).max(200) });
 
 export async function entrar(_: Retorno, form: FormData): Promise<Retorno> {
+  // No ambiente de demonstração a entrada é só pelo passe do sistema principal.
+  if (process.env.SOW_DEMO === "1") return { erro: "Entre pelo sistema principal." };
   const dados = Entrar.safeParse({ login: form.get("login"), senha: form.get("senha") });
   if (!dados.success) return { erro: "Informe o e-mail e a senha." };
   const ip = (await headers()).get("x-forwarded-for")?.split(",")[0]?.trim() ?? "local";
@@ -61,6 +72,13 @@ export async function entrar(_: Retorno, form: FormData): Promise<Retorno> {
       httpOnly: true, sameSite: "lax", secure: process.env.NODE_ENV === "production", path: "/entrar", maxAge: 600,
     });
     redirect("/entrar/codigo");
+  }
+
+  // Conta de demonstração: não abre sessão aqui, segue para o ambiente com dados fictícios.
+  const demo = await destinoDemo(u.usuario_id, dados.data.login);
+  if (demo) {
+    if (!demo.url) return { erro: SEM_DEMO };
+    redirect(demo.url);
   }
 
   const token = novoToken();
@@ -119,6 +137,13 @@ export async function confirmarCodigo(_: Retorno, form: FormData): Promise<Retor
   const [r] = await sql`select auth_2fa_concluir(${h}, ${passo}, ${hashToken(sessao)}, ${new Date(Date.now() + HORAS * 3600_000)}) as perfil`;
   if (!r?.perfil) return { erro: "Este código já foi usado. Espere o próximo aparecer no aplicativo." };
   jar.delete({ name: COOKIE_2FA, path: "/entrar" });
+  // Conta de demonstração: a sessão recém-criada aqui é encerrada e a pessoa segue para o ambiente com dados fictícios.
+  const demo = await destinoDemo(d.usuario_id, d.login);
+  if (demo) {
+    await sql`select auth_sessao_encerrar(${hashToken(sessao)})`;
+    if (!demo.url) return { erro: SEM_DEMO };
+    redirect(demo.url);
+  }
   await gravarCookie(sessao, HORAS);
   redirect(PAINEL[r.perfil as Perfil]);
 }
