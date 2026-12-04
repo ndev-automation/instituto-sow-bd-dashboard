@@ -1,0 +1,65 @@
+@import "tailwindcss";
+
+/* Paleta e tipografia do site institutosow.com.br. O sistema é sempre claro. */
+@theme inline {
+  --color-papel: #fffdfa;
+  --color-fundo: #faf8f5;
+  --color-creme: #f3eee8;
+  --color-linha: #e4dbd3;
+  --color-roxo: #562566;
+  --color-roxo-forte: #45194f;
+  --color-ameixa: #321d36;
+  --color-lilas: #845591;
+  --color-lilas-claro: #f4edf6;
+  --color-ouro: #b68e56;
+  --color-ouro-tinta: #7d5f36;
+  --color-tinta: #2f2930;
+  --color-mudo: #655d66;
+  --color-ok: #2c6541;
+  --color-ok-fundo: #e4f0e6;
+  --color-alerta: #855510;
+  --color-alerta-fundo: #f7ecd4;
+  --color-erro: #983131;
+  --color-erro-fundo: #f7e4e1;
+  --font-sans: var(--font-dm-sans), system-ui, sans-serif;
+  --font-serif: var(--font-playfair), Georgia, serif;
+  --font-mono: var(--font-dm-mono), ui-monospace, monospace;
+  --ease-saida: cubic-bezier(0.23, 1, 0.32, 1);
+}
+
+:root {
+  color-scheme: only light;
+}
+
+body {
+  background: var(--color-fundo);
+  color: var(--color-tinta);
+  font-family: var(--font-sans);
+  -webkit-font-smoothing: antialiased;
+}
+
+h1, h2, h3 {
+  text-wrap: balance;
+}
+
+:focus-visible {
+  outline: 2px solid var(--color-lilas);
+  outline-offset: 2px;
+  border-radius: 6px;
+}
+
+.num {
+  font-variant-numeric: tabular-nums;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  * {
+    transition-duration: 0.01ms !important;
+    animation-duration: 0.01ms !important;
+  }
+}
+
+@media print {
+  @page { size: A4 landscape; margin: 12mm; }
+  body { background: #fff; }
+}

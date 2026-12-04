@@ -1,0 +1,9 @@
+node_modules
+.next
+.env*
+db/seed
+*.local.json
+npm-debug.log*
+.git
+Dockerfile
+.dockerignore

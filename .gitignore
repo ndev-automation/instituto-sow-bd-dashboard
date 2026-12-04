@@ -1,0 +1,33 @@
+# Dependências e builds
+node_modules/
+.next/
+out/
+build/
+coverage/
+*.tsbuildinfo
+next-env.d.ts
+
+# Segredos: nunca vão para o repositório (o servidor gera os seus em /opt/sow-sistema/.env)
+.env*
+!.env.example
+*.pem
+*.key
+
+# Dados reais ou de teste: planilhas, exportações, importações e cópias do banco
+*.xlsx
+*.xls
+*.csv
+*.sql
+!app/db/migrations/*.sql
+*.sql.gz
+*.dump
+*.local.json
+
+# Documentos gerados (a fonte é o .md)
+docs/*.pdf
+docs/*.html
+
+# Sistema
+.DS_Store
+Thumbs.db
+npm-debug.log*
