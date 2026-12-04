@@ -1,9 +1,11 @@
 # Instituto SOW · Banco de Dados e Dashboard
 
 **Projeto Extensionista Integrador III – Implementação de Inteligência de Negócios**
-Construção do Banco de Dados e Dashboard do Instituto SOW · UNIVAG – Centro Universitário de Várzea Grande
+Construção do Banco de Dados e Dashboard do Instituto SOW · Tecnólogo em Análise e Desenvolvimento de Sistemas ·
+UNIVAG – Centro Universitário de Várzea Grande
 
-Equipe: Nicolas Castanha Giostri e Kaio Davi Neves Alves · Orientação: Germano Manente Neto
+Equipe: Nicolas Castanha Giostri, Kaio Davi Neves Alves e Marco Antônio Rodrigues Paraguassu ·
+Orientação: Germano Manente Neto
 
 Sistema web que substitui as planilhas de inscrição do **DiverSOW DAY**, evento anual do Instituto SOW para crianças
 de comunidades atendidas por células. Líderes de célula cadastram as crianças, a equipe confere e aprova, e a
